@@ -69,6 +69,30 @@ def test_rebuild_pair_from_filename(pair, expected):
     assert IDataHandler.rebuild_pair_from_filename(pair) == expected
 
 
+@pytest.mark.parametrize("timeframe", ["1m", "5m", "1h", "1d", "1w", "1M", "3M", "6M", "12M", "1y"])
+def test_timeframe_filename_roundtrip(timeframe):
+    # Monthly timeframes are stored with a "Mo" suffix (e.g. 3M -> 3Mo) to avoid
+    # clashes with minute timeframes on case-insensitive filesystems, and must
+    # rebuild to the original timeframe when listing available data.
+    on_disk = IDataHandler.timeframe_to_file(timeframe)
+    assert IDataHandler.rebuild_timeframe_from_filename(on_disk) == timeframe
+
+
+def test_datahandler_ohlcv_get_available_data_monthly_timeframes(tmp_path):
+    for timeframe in ["1M", "3M", "6M"]:
+        filename = JsonDataHandler._pair_data_filename(
+            tmp_path, "ETH/USDT", timeframe, CandleType.SPOT
+        )
+        filename.write_text("[]")
+
+    paircombs = JsonDataHandler.ohlcv_get_available_data(tmp_path, TradingMode.SPOT)
+    assert set(paircombs) == {
+        ("ETH/USDT", "1M", CandleType.SPOT),
+        ("ETH/USDT", "3M", CandleType.SPOT),
+        ("ETH/USDT", "6M", CandleType.SPOT),
+    }
+
+
 def test_datahandler_normalize_columns_ohlcv(testdatadir):
     dh = FeatherDataHandler(testdatadir)
     df = DataFrame(
